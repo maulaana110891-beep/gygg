@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animation Studio Pro - Web Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+
+        /* Layout Grid */
+        .app-container {
+            display: grid;
+            grid-template-columns: 250px 1fr 300px;
+            grid-template-rows: 40px 1fr 200px;
+            height: 100vh;
+        }
+
+        /* Top Navbar */
+        .navbar {
+            grid-column: 1 / 4;
+            background: #2d2d2d;
+            border-bottom: 1px solid #3d3d3d;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            gap: 20px;
+            font-size: 0.85rem;
+        }
+
+        .nav-item:hover { color: #3b82f6; cursor: pointer; }
+
+        /* Left Sidebar - Scene Explorer */
+        .sidebar-left {
+            background: #252525;
+            border-right: 1px solid #3d3d3d;
+            padding: 10px;
+            overflow-y: auto;
+        }
+
+        /* Main Viewport */
+        #canvas-container {
+            position: relative;
+            background: #111;
+            cursor: crosshair;
+        }
+
+        /* Right Sidebar - Properties */
+        .sidebar-right {
+            background: #252525;
+            border-left: 1px solid #3d3d3d;
+            padding: 15px;
+        }
+
+        /* Bottom Timeline */
+        .timeline-area {
+            grid-column: 1 / 4;
+            background: #252525;
+            border-top: 1px solid #3d3d3d;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .timeline-controls {
+            height: 40px;
+            border-bottom: 1px solid #3d3d3d;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 15px;
+        }
+
+        .timeline-scrubber {
+            flex-grow: 1;
+            position: relative;
+            height: 100%;
+            background: #1a1a1a;
+            overflow: hidden;
+        }
+
+        .playhead {
+            position: absolute;
+            top: 0;
+            width: 2px;
+            height: 100%;
+            background: #ef4444;
+            z-index: 10;
+        }
+
+        /* Input Styles */
+        .prop-group { margin-bottom: 15px; }
+        .prop-label { font-size: 0.75rem; color: #888; margin-bottom: 5px; }
+        .prop-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+        .prop-input {
+            background: #333;
+            border: 1px solid #444;
+            color: white;
+            padding: 2px 5px;
+            font-size: 0.8rem;
+            border-radius: 3px;
+        }
+
+        .btn-active { background: #3b82f6 !important; }
+
+        /* Icons Emulation */
+        .icon { width: 20px; height: 20px; display: inline-block; vertical-align: middle; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <!-- Navbar -->
+    <header class="navbar">
+        <div class="font-bold text-blue-500">STUDIO PRO</div>
+        <div class="nav-item">File</div>
+        <div class="nav-item">Edit</div>
+        <div class="nav-item">Render</div>
+        <div class="nav-item">Window</div>
+        <div class="nav-item">Help</div>
+    </header>
+
+    <!-- Sidebar Left: Outliner -->
+    <aside class="sidebar-left">
+        <h3 class="text-xs font-bold uppercase text-gray-500 mb-4">Scene Collection</h3>
+        <ul id="outliner" class="text-sm space-y-2">
+            <li class="p-1 rounded bg-blue-900/30 text-blue-300">○ Main Camera</li>
+            <li class="p-1 rounded hover:bg-gray-700 cursor-pointer">○ Point Light</li>
+            <li id="cube-item" class="p-1 rounded hover:bg-gray-700 cursor-pointer flex justify-between">
+                <span>■ Cube Object</span>
+                <span class="text-gray-500">👁</span>
+            </li>
+            <li class="p-1 rounded hover:bg-gray-700 cursor-pointer">○ Grid Floor</li>
+        </ul>
+    </aside>
+
+    <!-- Main Viewport -->
+    <main id="canvas-container">
+        <div class="absolute top-4 left-4 flex flex-col gap-2 z-20">
+            <button id="btn-select" class="p-2 bg-gray-800 rounded hover:bg-gray-700 btn-active" title="Select">↖</button>
+            <button id="btn-move" class="p-2 bg-gray-800 rounded hover:bg-gray-700" title="Move">✛</button>
+            <button id="btn-rotate" class="p-2 bg-gray-800 rounded hover:bg-gray-700" title="Rotate">↻</button>
+            <button id="btn-scale" class="p-2 bg-gray-800 rounded hover:bg-gray-700" title="Scale">⇲</button>
+        </div>
+        <div class="absolute top-4 right-4 text-xs text-gray-400 text-right bg-black/50 p-2 rounded">
+            User Perspective<br>
+            FPS: <span id="fps-counter">60</span>
+        </div>
+    </main>
+
+    <!-- Sidebar Right: Properties -->
+    <aside class="sidebar-right">
+        <h3 class="text-xs font-bold uppercase text-gray-500 mb-4">Transform Properties</h3>
+        
+        <div class="prop-group">
+            <div class="prop-label">Position</div>
+            <div class="prop-row">
+                <input type="number" step="0.1" class="prop-input" id="pos-x" value="0">
+                <input type="number" step="0.1" class="prop-input" id="pos-y" value="0">
+                <input type="number" step="0.1" class="prop-input" id="pos-z" value="0">
+            </div>
+        </div>
+
+        <div class="prop-group">
+            <div class="prop-label">Rotation</div>
+            <div class="prop-row">
+                <input type="number" step="1" class="prop-input" id="rot-x" value="0">
+                <input type="number" step="1" class="prop-input" id="rot-y" value="0">
+                <input type="number" step="1" class="prop-input" id="rot-z" value="0">
+            </div>
+        </div>
+
+        <div class="prop-group border-t border-gray-700 pt-4">
+            <div class="prop-label">Animation States</div>
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs bg-gray-800 p-2 rounded">
+                    <span>Idle_Loop</span>
+                    <span class="text-green-500">Active</span>
+                </div>
+                <div class="flex justify-between text-xs hover:bg-gray-700 p-2 rounded cursor-pointer">
+                    <span>Jump_Start</span>
+                    <span class="text-gray-500">Ready</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Timeline Area -->
+    <footer class="timeline-area">
+        <div class="timeline-controls">
+            <button id="btn-play" class="px-4 py-1 bg-gray-700 rounded hover:bg-gray-600 text-sm">▶ Play</button>
+            <button id="btn-stop" class="px-4 py-1 bg-gray-700 rounded hover:bg-gray-600 text-sm">⏹ Stop</button>
+            <div class="text-xs text-gray-400">Frame: <span id="frame-counter">0</span> / 250</div>
+            <div class="flex items-center gap-2 ml-auto">
+                <label class="text-xs">FPS:</label>
+                <select class="bg-gray-800 text-xs border border-gray-600 rounded">
+                    <option>24</option>
+                    <option selected>30</option>
+                    <option>60</option>
+                </select>
+            </div>
+        </div>
+        <div class="timeline-scrubber" id="timeline-scrubber">
+            <!-- Ruler -->
+            <canvas id="timeline-ruler" class="w-full h-full"></canvas>
+            <div class="playhead" id="playhead"></div>
+        </div>
+    </footer>
+</div>
+
+<script>
+    // --- THREE.JS SETUP ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a1a);
+
+    const camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.set(5, 5, 5);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
+
+    // Grid Helper
+    const gridHelper = new THREE.GridHelper(10, 20, 0x444444, 0x222222);
+    scene.add(gridHelper);
+
+    // Cube Object
+    const geometry = new THREE.BoxGeometry(2, 2, 2);
+    const material = new THREE.MeshPhongMaterial({ color: 0x3b82f6 });
+    const cube = new THREE.Mesh(geometry, material);
+    scene.add(cube);
+
+    // Light
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.position.set(5, 10, 7.5);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x404040));
+
+    // --- ANIMATION STATE ---
+    let isPlaying = false;
+    let currentFrame = 0;
+    const maxFrames = 250;
+    let lastTime = 0;
+
+    // --- UI INTERACTION ---
+    const playBtn = document.getElementById('btn-play');
+    const stopBtn = document.getElementById('btn-stop');
+    const frameCounter = document.getElementById('frame-counter');
+    const playhead = document.getElementById('playhead');
+    const scrubber = document.getElementById('timeline-scrubber');
+
+    playBtn.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        playBtn.innerText = isPlaying ? '⏸ Pause' : '▶ Play';
+        playBtn.classList.toggle('bg-blue-600');
+    });
+
+    stopBtn.addEventListener('click', () => {
+        isPlaying = false;
+        currentFrame = 0;
+        playBtn.innerText = '▶ Play';
+        playBtn.classList.remove('bg-blue-600');
+    });
+
+    // Scrubber click
+    scrubber.addEventListener('mousedown', (e) => {
+        const rect = scrubber.getBoundingClientRect();
+        const updatePlayhead = (ev) => {
+            let x = ev.clientX - rect.left;
+            x = Math.max(0, Math.min(x, rect.width));
+            currentFrame = Math.floor((x / rect.width) * maxFrames);
+        };
+        updatePlayhead(e);
+        
+        const onMouseMove = (ev) => updatePlayhead(ev);
+        const onMouseUp = () => {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+        };
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+    });
+
+    // Inputs update properties
+    const inputs = {
+        posX: document.getElementById('pos-x'),
+        posY: document.getElementById('pos-y'),
+        posZ: document.getElementById('pos-z'),
+        rotX: document.getElementById('rot-x'),
+        rotY: document.getElementById('rot-y'),
+        rotZ: document.getElementById('rot-z'),
+    };
+
+    Object.values(inputs).forEach(input => {
+        input.addEventListener('input', () => {
+            cube.position.x = parseFloat(inputs.posX.value);
+            cube.position.y = parseFloat(inputs.posY.value);
+            cube.position.z = parseFloat(inputs.posZ.value);
+            cube.rotation.x = THREE.MathUtils.degToRad(parseFloat(inputs.rotX.value));
+            cube.rotation.y = THREE.MathUtils.degToRad(parseFloat(inputs.rotY.value));
+            cube.rotation.z = THREE.MathUtils.degToRad(parseFloat(inputs.rotZ.value));
+        });
+    });
+
+    // --- RULER RENDERING ---
+    const rulerCanvas = document.getElementById('timeline-ruler');
+    const ctx = rulerCanvas.getContext('2d');
+
+    function drawRuler() {
+        rulerCanvas.width = scrubber.clientWidth;
+        rulerCanvas.height = scrubber.clientHeight;
+        ctx.strokeStyle = '#555';
+        ctx.fillStyle = '#888';
+        ctx.font = '10px Arial';
+
+        const step = rulerCanvas.width / maxFrames;
+        for (let i = 0; i <= maxFrames; i += 10) {
+            const x = i * step;
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, i % 50 === 0 ? 20 : 10);
+            ctx.stroke();
+            if (i % 50 === 0) ctx.fillText(i, x + 2, 35);
+        }
+    }
+
+    // --- MAIN LOOP ---
+    function animate(time) {
+        requestAnimationFrame(animate);
+
+        if (isPlaying) {
+            currentFrame = (currentFrame + 1) % maxFrames;
+            
+            // Simple auto-animation for demo: cube rotates
+            cube.rotation.y += 0.01;
+            cube.position.y = Math.sin(currentFrame / 10) * 0.5;
+            
+            // Sync properties panel
+            inputs.posY.value = cube.position.y.toFixed(2);
+            inputs.rotY.value = Math.floor(THREE.MathUtils.radToDeg(cube.rotation.y) % 360);
+        }
+
+        // Update UI
+        const progress = (currentFrame / maxFrames) * 100;
+        playhead.style.left = `${progress}%`;
+        frameCounter.innerText = currentFrame;
+
+        renderer.render(scene, camera);
+    }
+
+    // Handle Resize
+    window.addEventListener('resize', () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        drawRuler();
+    });
+
+    // Mouse Controls (Rotate Camera)
+    let isMouseDown = false;
+    let mouseX = 0, mouseY = 0;
+
+    container.addEventListener('mousedown', (e) => { isMouseDown = true; });
+    window.addEventListener('mouseup', () => { isMouseDown = false; });
+    container.addEventListener('mousemove', (e) => {
+        if (isMouseDown) {
+            const deltaX = e.movementX * 0.01;
+            const deltaY = e.movementY * 0.01;
+            
+            // Orbit calculation
+            const radius = camera.position.length();
+            let theta = Math.atan2(camera.position.x, camera.position.z);
+            let phi = Math.acos(camera.position.y / radius);
+
+            theta -= deltaX;
+            phi -= deltaY;
+            phi = Math.max(0.1, Math.min(Math.PI - 0.1, phi));
+
+            camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+            camera.position.y = radius * Math.cos(phi);
+            camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+            camera.lookAt(0, 0, 0);
+        }
+    });
+
+    // Init
+    window.onload = () => {
+        drawRuler();
+        animate();
+    }
+</script>
+
+</body>
+</html>
